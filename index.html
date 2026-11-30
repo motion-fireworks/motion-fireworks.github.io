@@ -14,9 +14,50 @@
       overflow: hidden;
     }
     canvas { display: block; }
+    #visits {
+      position: fixed; left: 14px; bottom: 12px; z-index: 10;
+      font: 13px/1.4 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      color: rgba(255,255,255,0.75); background: rgba(0,0,0,0.35);
+      padding: 4px 10px; border-radius: 12px; pointer-events: none;
+      opacity: 0; transition: opacity .6s;
+    }
   </style>
 </head>
 <body>
+<div id="visits"></div>
+<script>
+// ===== 누적 방문자 수 =====
+// 무료 카운터 서비스에 방문을 1 올리고 합계를 받아 왼쪽 아래에 표시
+// (같은 브라우저 창에서 새로고침할 때는 다시 세지 않음)
+(function () {
+  const KEY = "motion-fireworks-visits";
+  let counted = false;
+  try { counted = sessionStorage.getItem(KEY) === "1"; } catch (e) {}
+  const services = [
+    () => "https://api.counterapi.dev/v1/motion-fireworks/visits" + (counted ? "" : "/up"),
+    () => "https://countapi.mileshilliard.com/api/v1/" + (counted ? "get/" : "hit/") + KEY
+  ];
+  const show = (n) => {
+    const el = document.getElementById("visits");
+    el.textContent = "누적 방문 " + Number(n).toLocaleString("ko-KR") + "명";
+    el.style.opacity = 1;
+  };
+  (async () => {
+    for (const url of services) {
+      try {
+        const r = await fetch(url(), { cache: "no-store" });
+        if (!r.ok) continue;
+        const j = await r.json();
+        const n = j.count ?? j.value ?? (j.data && (j.data.up_count ?? j.data.count));
+        if (n == null) continue;
+        try { sessionStorage.setItem(KEY, "1"); } catch (e) {}
+        show(n);
+        return;
+      } catch (e) {}
+    }
+  })();
+})();
+</script>
 <script>
 let bodyPose;
 let video;
