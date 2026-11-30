@@ -21,9 +21,130 @@
       padding: 4px 10px; border-radius: 12px; pointer-events: none;
       opacity: 0; transition: opacity .6s;
     }
+    .panel-bg {
+      position: fixed; inset: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(3,5,15,0.55); padding: 16px;
+    }
+    .panel-bg[hidden] { display: none; }
+    .panel {
+      width: min(440px, 100%); max-height: calc(100vh - 32px); overflow-y: auto;
+      box-sizing: border-box; padding: 26px 24px 22px;
+      background: rgba(18,20,38,0.88); border: 1px solid rgba(255,220,160,0.25);
+      border-radius: 18px; color: #f3eee6; backdrop-filter: blur(6px);
+      font: 15px/1.6 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    }
+    .panel h1 { margin: 0 0 4px; font-size: 24px; color: #ffd98a; }
+    .panel h2 { margin: 18px 0 6px; font-size: 15px; color: #ffd98a; }
+    .panel p { margin: 6px 0; }
+    .panel ul { margin: 6px 0; padding-left: 20px; }
+    .panel li { margin: 3px 0; }
+    .panel .sub { color: rgba(243,238,230,0.7); font-size: 13px; }
+    .panel small { display: block; color: rgba(243,238,230,0.55); font-size: 12px; margin-top: 14px; }
+    .panel a { color: #ffd98a; }
+    .btn {
+      display: block; width: 100%; margin-top: 18px; padding: 12px;
+      border: 0; border-radius: 12px; cursor: pointer;
+      background: #ffcf6b; color: #2a1a05;
+      font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1;
+    }
+    .btn:hover { background: #ffd98a; }
+    #closeHelp {
+      float: right; background: none; border: 0; color: #f3eee6;
+      font-size: 24px; line-height: 1; cursor: pointer; padding: 0 2px;
+    }
+    #helpBtn {
+      position: fixed; right: 14px; bottom: 12px; z-index: 15;
+      padding: 7px 14px; border-radius: 16px; cursor: pointer;
+      background: rgba(0,0,0,0.45); color: rgba(255,255,255,0.85);
+      border: 1px solid rgba(255,255,255,0.25);
+      font: 13px/1.2 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    }
+    #helpBtn:hover { background: rgba(0,0,0,0.65); }
   </style>
 </head>
 <body>
+<!-- 첫 화면 안내 -->
+<div id="intro" class="panel-bg">
+  <div class="panel">
+    <h1>손끝 불꽃놀이</h1>
+    <p class="sub">팔을 휘두르면 여의도 밤하늘에 불꽃이 터져요</p>
+    <ul>
+      <li>카메라에서 <b>두세 걸음</b> 떨어져, 상체가 화면에 들어오게 서 주세요.</li>
+      <li>팔을 <b>휘두르면</b> 손끝에서 불꽃이 터져요.</li>
+      <li>불꽃이 터질 때마다 <b>동요가 한 음씩</b> 연주돼요.</li>
+    </ul>
+    <p class="sub">카메라 영상은 저장하거나 어디로도 보내지 않아요.</p>
+    <button class="btn" id="startBtn">시작하기 (소리 켜기)</button>
+  </div>
+</div>
+
+<!-- 사용 설명 (언제든 열기) -->
+<div id="help" class="panel-bg" hidden>
+  <div class="panel">
+    <button id="closeHelp" aria-label="닫기">×</button>
+    <h1>사용 설명</h1>
+
+    <h2>시작하기</h2>
+    <ul>
+      <li>카메라 권한을 물어보면 <b>허용</b>을 눌러 주세요.</li>
+      <li>처음엔 인식 프로그램을 불러오느라 10~20초쯤 걸려요.</li>
+      <li>소리가 안 나면 화면을 한 번 눌러 주세요. 휴대폰은 <b>미디어 볼륨</b>을 올려 주세요.</li>
+    </ul>
+
+    <h2>체험 방법</h2>
+    <ul>
+      <li>팔을 가만히 두면 손목에서 작은 불티가 피어올라요.</li>
+      <li>팔을 휘두르면 불꽃이 "펑" 터지고, 동요가 한 음씩 이어서 나와요.</li>
+      <li>계속 휘두르면 <b>반짝반짝 작은 별</b>, <b>나비야</b>가 차례로 완성돼요.</li>
+      <li>4초 동안 쉬면 노래가 처음부터 다시 시작해요.</li>
+      <li>여러 명이 함께 서면 사람마다 다른 색 불꽃이 나와요.</li>
+      <li>화면은 거울처럼 좌우가 뒤집혀 보여요.</li>
+    </ul>
+
+    <h2>잘 안 될 때</h2>
+    <ul>
+      <li>불꽃이 안 나오면 한두 걸음 물러서고, 방을 밝게 해 주세요.</li>
+      <li>휴대폰은 가로로 눕혀 세워 두면 몸 전체가 잘 잡혀요.</li>
+      <li>계속 로딩 중이면 새로고침해 주세요.</li>
+    </ul>
+
+    <h2>개인정보</h2>
+    <p>손 위치 계산은 모두 이 기기 안에서만 이뤄지고, 카메라 영상은 저장하거나 전송하지 않아요. 탭을 닫으면 카메라도 꺼져요.</p>
+
+    <small>
+      배경 사진: 「63빌딩」 김동우, <a href="https://gongu.copyright.or.kr/gongu/wrt/wrt/view.do?wrtSn=13210140&menuNo=200026" target="_blank" rel="noopener">공유마당</a> 자유이용 기증 저작물(그림 느낌으로 보정)<br>
+      달: NASA/GSFC Scientific Visualization Studio, <a href="https://svs.gsfc.nasa.gov/4720/" target="_blank" rel="noopener">CGI Moon Kit</a> (공공 저작물)<br>
+      음악: 반짝반짝 작은 별, 나비야 (전래 민요)
+    </small>
+    <button class="btn" id="helpOk">닫기</button>
+  </div>
+</div>
+
+<button id="helpBtn">사용설명</button>
+
+<script>
+// ===== 안내 화면 / 사용설명 버튼 =====
+function startAudio() {
+  try {
+    if (!window.audioCtx) window.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (window.audioCtx.state === "suspended") window.audioCtx.resume();
+  } catch (e) {}
+}
+document.getElementById("startBtn").addEventListener("click", () => {
+  startAudio();
+  document.getElementById("intro").hidden = true;
+  let el = document.documentElement;
+  if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+});
+const help = document.getElementById("help");
+document.getElementById("helpBtn").addEventListener("click", () => { help.hidden = false; });
+document.getElementById("closeHelp").addEventListener("click", () => { help.hidden = true; });
+document.getElementById("helpOk").addEventListener("click", () => { help.hidden = true; });
+help.addEventListener("click", (e) => { if (e.target === help) help.hidden = true; });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") help.hidden = true; });
+</script>
 <div id="visits"></div>
 <script>
 // ===== 누적 방문자 수 =====
@@ -92,7 +213,7 @@ const FIRE_COLORS = [355, 130, 210, 285, 45];  // 사람별 기본색: 빨강, �
 
 // ===== 소리 설정 =====
 const FAST_MODE = false;  // true: 한 사람 전용 초고속 인식 (여러 명 인식은 꺼짐)
-let audioCtx = null;
+var audioCtx = null;   // var: 안내 화면의 '시작하기' 버튼과 같은 소리 장치를 씀
 const SCALE = [523.25, 587.33, 659.25, 698.46, 783.99];   // 도 레 미 파 솔 (SONG_MODE가 false일 때: 손 높이로 음 결정)
 
 // ===== 동요 모드: 불꽃이 터질 때마다 동요가 한 음씩 이어서 연주됨 =====
@@ -119,7 +240,7 @@ function nextSongNote() {
   lastNoteAt = millis();
   return f;
 }
-const SPEED_MIN = 3;     // 이보다 빠르게 움직이면 펑 (낮출수록 잘 터짐)
+const SPEED_MIN = 2.5;   // 이보다 빠르게 움직이면 펑 (낮출수록 잘 터짐)
 const COOLDOWN = 40;     // 다시 터지기까지 최소 간격(ms)
 const VOLUME = 0.15;
 let prevPts = {};
@@ -1185,7 +1306,8 @@ function keyPressed() {
   if (key === "d" || key === "D") debugView = !debugView;
 }
 
-function mousePressed() {
+function mousePressed(e) {
+  if (e && e.target && e.target.tagName !== "CANVAS") return;   // 안내창·버튼을 누를 때는 무시
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === "suspended") audioCtx.resume();
 
