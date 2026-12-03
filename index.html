@@ -1420,19 +1420,28 @@ function toScreen(pt) { return [offX + (camW - pt.x) * s, offY + pt.y * s - Y_UP
 function ok(pt) { return pt && pt.confidence > MIN_CONF; }
 
 function personGestures(pose, i) {
-  let g = gest[i] || (gest[i] = { apart: -1e9, clapAt: -1e9, raised: false, raiseAt: -1e9, block: 0 });
+  let g = gest[i] || (gest[i] = { apart: -1e9, armed: true, clapAt: -1e9, raised: false, raiseAt: -1e9, block: 0, pL: null, pR: null });
   let L = pose.left_wrist, R = pose.right_wrist, nose = pose.nose;
   let ls = pose.left_shoulder, rs = pose.right_shoulder;
-  if (!ok(L) || !ok(R) || !ok(ls) || !ok(rs)) return;
+  // 손을 모으면 손목끼리 겹쳐 AI 확신도가 떨어지므로, 박수 판정은 낮은 확신도도 받아줌
+  let seen = (pt) => pt && pt.confidence > 0.05;
+  if (!seen(L) || !seen(R) || !ok(ls) || !ok(rs)) return;
   let sw = max(20, dist(ls.x, ls.y, rs.x, rs.y));   // 어깨 너비 = 몸 크기 기준
   let now = millis();
 
-  // 박수: 손이 벌어져 있다가(어깨 너비의 70% 이상) 0.6초 안에 거의 붙으면
+  // 박수: 손을 벌렸다가(어깨 너비의 80% 이상) 1초 안에 모으면(55% 이하) 하트
+  //  ※ 손바닥이 맞닿아도 손목끼리는 한 뼘쯤 떨어져 있어서 '완전히 붙음'을 기다리지 않음
   let d = dist(L.x, L.y, R.x, R.y);
-  if (d > sw * 0.7) g.apart = now;
-  if (d < sw * 0.6) g.block = max(g.block, now + 150);   // 손을 모으는 중엔 일반 불꽃 쉬기
-  if (d < sw * 0.3 && now - g.apart < 600 && now - g.clapAt > 700) {
+  if (d > sw * 0.8) { g.apart = now; g.armed = true; }
+  // 두 손이 '서로를 향해' 함께 다가오는 중인지 (한 손만 휘두를 때는 해당 안 됨)
+  let toward = (A, pA, B) => pA && ((A.x - pA.x) * (B.x - A.x) + (A.y - pA.y) * (B.y - A.y)) > 0 && dist(A.x, A.y, pA.x, pA.y) > sw * 0.01;
+  let closing = toward(L, g.pL, R) && toward(R, g.pR, L);
+  g.pL = { x: L.x, y: L.y };
+  g.pR = { x: R.x, y: R.y };
+  if (d < sw * 0.9 && closing) g.block = max(g.block, now + 200);   // 손을 모으는 중엔 일반 불꽃 쉬기
+  if (g.armed && d < sw * 0.55 && now - g.apart < 1000 && now - g.clapAt > 400) {
     g.clapAt = now;
+    g.armed = false;                                 // 다시 벌려야 다음 박수
     g.block = now + 500;
     let [x, y] = toScreen({ x: (L.x + R.x) / 2, y: (L.y + R.y) / 2 });
     heartBurst(x, y - 40 * s);
