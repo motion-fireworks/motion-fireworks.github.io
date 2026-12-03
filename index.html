@@ -74,6 +74,7 @@
       <li>카메라에서 <b>두세 걸음</b> 떨어져, 상체가 화면에 들어오게 서 주세요.</li>
       <li>팔을 <b>휘두르면</b> 손끝에서 불꽃이 터져요.</li>
       <li>불꽃이 터질 때마다 <b>동요가 한 음씩</b> 연주돼요.</li>
+      <li>박수, 두 팔 번쩍, 원 그리기… <b>숨은 동작</b>도 찾아보세요!</li>
     </ul>
     <p class="sub">카메라 영상은 저장하거나 어디로도 보내지 않아요.</p>
     <button class="btn" id="startBtn">시작하기 (소리 켜기)</button>
@@ -102,6 +103,18 @@
       <li>여러 명이 함께 서면 사람마다 다른 색 불꽃이 나와요.</li>
       <li>화면은 거울처럼 좌우가 뒤집혀 보여요.</li>
     </ul>
+
+    <h2>숨은 동작</h2>
+    <ul>
+      <li><b>박수</b>(두 손을 벌렸다가 모으기) → 하트 불꽃</li>
+      <li><b>두 팔 번쩍</b>(양손을 머리 위로) → 하늘 가득 대형 불꽃. 팔을 내렸다 다시 들면 또 터져요.</li>
+      <li><b>팔을 아래로 쭉 쓸어내리기</b> → 별똥별</li>
+      <li><b>손으로 크게 원 그리기</b> → 빙글빙글 도는 은하수</li>
+      <li>이 동작을 하는 동안에는 일반 불꽃이 쉬어요.</li>
+    </ul>
+
+    <h2>입체 배경</h2>
+    <p>보는 사람의 머리 위치에 따라 배경이 움직여요. 옆으로 걸어 보면 63빌딩이 뒤쪽 산 앞을 지나가는 게 보여요.</p>
 
     <h2>잘 안 될 때</h2>
     <ul>
@@ -291,9 +304,11 @@ function draw() {
   for (let i = 0; i < poses.length; i++) {
     let pose = poses[i];
     let hue = FIRE_COLORS[i % FIRE_COLORS.length];
+    personGestures(pose, i);   // 박수(하트), 두 팔 번쩍(대형 불꽃)
     handle(pose.left_wrist,  i + "L", hue);
     handle(pose.right_wrist, i + "R", hue);
   }
+  runFinale();
   updateParticles();
 
   // ---- 2) 화면에 합치기 ----
@@ -336,6 +351,20 @@ function draw() {
 function updateParticles() {
   for (let i = particles.length - 1; i >= 0; i--) {
     let p = particles[i];
+    if (p.kind === "galaxy") {           // 은하수: 중심을 따라 빙글빙글 도는 별
+      p.life -= p.decay;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.ang += p.spin / (0.3 + p.r / p.R);   // 안쪽 별일수록 빨리 돎
+      p.x = p.cx + cos(p.ang) * p.r;
+      p.y = p.cy + sin(p.ang) * p.r * 0.55;       // 살짝 기울어진 원반
+      let a = min(1, p.life * 2) * (p.life > 0.85 ? (1 - p.life) / 0.15 : 1);
+      fx.noStroke();
+      fx.fill(p.hue, p.sat, 100, 0.05 * a);
+      fx.circle(p.x, p.y, p.size * 4 * s);
+      fx.fill(p.hue, p.sat * 0.5, 100, 0.55 * a);
+      fx.circle(p.x, p.y, p.size * s);
+      continue;
+    }
     p.px = p.x;
     p.py = p.y;
     p.vx *= p.drag;
@@ -371,6 +400,42 @@ function updateParticles() {
       fx.noStroke();
       fx.fill(38, 75, 85, p.life * 0.8);
       fx.circle(p.x, p.y, 1.6 * s);
+      continue;
+    }
+
+    if (p.kind === "core") {              // 은하 중심의 뿌연 빛
+      let a = min(1, p.life * 2) * (p.life > 0.9 ? (1 - p.life) / 0.1 : 1);
+      fx.noStroke();
+      // (불꽃 레이어는 잔상이 쌓이므로 아주 옅게 그려도 충분히 밝아짐)
+      for (let k = 3; k >= 1; k--) {
+        fx.fill(255, 35, 100, 0.006 * a);
+        fx.ellipse(p.x, p.y, p.R * 0.55 * k, p.R * 0.3 * k);
+      }
+      fx.fill(45, 15, 100, 0.05 * a);
+      fx.ellipse(p.x, p.y, p.R * 0.22, p.R * 0.12);
+      continue;
+    }
+
+    if (p.kind === "meteor") {            // 별똥별: 밝은 머리 + 길게 늘어지는 꼬리
+      let len = 22 * s, sp = Math.hypot(p.vx, p.vy) || 1;
+      let tx = p.x - p.vx / sp * len * p.tail, ty = p.y - p.vy / sp * len * p.tail;
+      fx.strokeWeight(2.2 * s);
+      fx.stroke(210, 25, 100, p.life);
+      fx.line(tx, ty, p.x, p.y);
+      fx.noStroke();
+      fx.fill(200, 10, 100, p.life);
+      fx.circle(p.x, p.y, 4 * s);
+      fx.fill(210, 40, 100, 0.2 * p.life);
+      fx.circle(p.x, p.y, 14 * s);
+      if (frameCount % 2 === 0) add({ kind: "dust", x: p.x, y: p.y, vx: random(-0.3, 0.3), vy: random(-0.2, 0.4),
+                                      drag: 0.96, grav: 0.01, life: 1, decay: 0.04, hue: 210 });
+      continue;
+    }
+
+    if (p.kind === "dust") {              // 반짝이는 별가루
+      fx.noStroke();
+      fx.fill(p.hue, 20, 100, p.life * 0.9);
+      fx.circle(p.x, p.y, random(1, 2.6) * s);
       continue;
     }
 
@@ -1269,6 +1334,128 @@ function updateCamSize() {
   }
 }
 
+// =====================================================
+//  특별한 동작
+//   - 박수(두 손을 모으기)      → 하트 불꽃
+//   - 두 팔 번쩍 들기          → 하늘을 가득 채우는 대형 불꽃
+//   - 팔을 아래로 쓸어내리기    → 별똥별
+//   - 손으로 빙글 원 그리기     → 은하수
+//  특별한 동작을 하는 동안에는 일반 불꽃이 터지지 않음
+// =====================================================
+let gest = {};            // 사람별 동작 상태
+let finaleQueue = [];     // 대형 불꽃 예약 목록
+
+function toScreen(pt) { return [offX + (camW - pt.x) * s, offY + pt.y * s - Y_UP]; }
+function ok(pt) { return pt && pt.confidence > MIN_CONF; }
+
+function personGestures(pose, i) {
+  let g = gest[i] || (gest[i] = { apart: -1e9, clapAt: -1e9, raised: false, raiseAt: -1e9, block: 0 });
+  let L = pose.left_wrist, R = pose.right_wrist, nose = pose.nose;
+  let ls = pose.left_shoulder, rs = pose.right_shoulder;
+  if (!ok(L) || !ok(R) || !ok(ls) || !ok(rs)) return;
+  let sw = max(20, dist(ls.x, ls.y, rs.x, rs.y));   // 어깨 너비 = 몸 크기 기준
+  let now = millis();
+
+  // 박수: 손이 벌어져 있다가(어깨 너비의 70% 이상) 0.6초 안에 거의 붙으면
+  let d = dist(L.x, L.y, R.x, R.y);
+  if (d > sw * 0.7) g.apart = now;
+  if (d < sw * 0.6) g.block = max(g.block, now + 150);   // 손을 모으는 중엔 일반 불꽃 쉬기
+  if (d < sw * 0.3 && now - g.apart < 600 && now - g.clapAt > 700) {
+    g.clapAt = now;
+    g.block = now + 500;
+    let [x, y] = toScreen({ x: (L.x + R.x) / 2, y: (L.y + R.y) / 2 });
+    heartBurst(x, y - 40 * s);
+    playChord([659.25, 783.99, 1046.5]);
+  }
+
+  // 두 팔 번쩍: 양쪽 손목이 모두 코보다 확실히 위로
+  let up = ok(nose) && L.y < nose.y - sw * 0.25 && R.y < nose.y - sw * 0.25;
+  if (up) g.block = max(g.block, now + 300);
+  if (up && !g.raised && now - g.raiseAt > 3000) {
+    g.raised = true;
+    g.raiseAt = now;
+    startFinale();
+  }
+  if (!up && ok(nose) && L.y > nose.y && R.y > nose.y) g.raised = false;   // 팔을 내려야 다시 가능
+}
+
+// 하트 불꽃
+function heartBurst(x, y) {
+  flash = 1; flashHue = 340;
+  add({ kind: "flash", x: x, y: y, vx: 0, vy: 0, drag: 1, grav: 0, life: 1, decay: 0.15, hue: 340 });
+  for (let k = 0; k < 110; k++) {
+    let t = TWO_PI * k / 110;
+    let hx = 16 * pow(sin(t), 3);
+    let hy = -(13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t));
+    let sp = 0.3 * random(0.95, 1.05);
+    add({ kind: "star", x: x, y: y, vx: hx * sp, vy: hy * sp, drag: 0.93, grav: 0.006,
+          life: 1, decay: random(0.008, 0.011), hue: random([340, 350, 330]), sat: 70, size: 2.2 });
+  }
+}
+
+// 대형 불꽃: 2.5초 동안 하늘 여기저기서 연달아 터짐
+function startFinale() {
+  let t = millis();
+  for (let k = 0; k < 12; k++) {
+    finaleQueue.push({ at: t + k * 220 + random(-60, 60), x: random(0.1, 0.9) * width,
+                       y: random(0.08, 0.45) * height, hue: random(FIRE_COLORS) });
+  }
+  let notes = [523.25, 659.25, 783.99, 1046.5];
+  notes.forEach((f, k) => setTimeout(() => playChime(f), k * 180));
+}
+function runFinale() {
+  let now = millis();
+  while (finaleQueue.length && finaleQueue[0].at <= now) {
+    let f = finaleQueue.shift();
+    burst(f.x, f.y, f.hue);
+  }
+  finaleQueue.sort((a, b) => a.at - b.at);
+}
+
+// 별똥별: 손에서 하나 + 하늘 위쪽에서 여러 개가 비스듬히 떨어짐
+function meteorShower(x, y) {
+  add({ kind: "meteor", x: x, y: y, vx: random(-1.5, 1.5), vy: 6, drag: 1, grav: 0, life: 1, decay: 0.03, tail: 3 });
+  for (let k = 0; k < 6; k++) {
+    let dir = random() < 0.5 ? -1 : 1;
+    add({ kind: "meteor", x: random(width), y: random(-0.05, 0.25) * height,
+          vx: dir * random(4, 7), vy: random(3, 5), drag: 1, grav: 0,
+          life: 1, decay: random(0.012, 0.02), tail: random(3, 5) });
+  }
+  playGlide(1400, 500, 0.6);
+}
+
+// 은하수: 원을 그린 자리에 별이 소용돌이치며 몇 초 동안 머묾
+function galaxy(cx, cy, size) {
+  let R = constrain(size * 1.3, 90, 260);   // 화면 픽셀 단위
+  add({ kind: "core", x: cx, y: cy, vx: 0, vy: 0, drag: 1, grav: 0, life: 1, decay: 0.004, R: R });
+  for (let k = 0; k < 420; k++) {
+    let arm = k % 2;                                   // 나선 팔 두 개
+    let r = pow(random(), 0.7) * R;
+    let ang = arm * PI + r / R * 4 + random(-0.6, 0.6);
+    add({ kind: "galaxy", cx: cx, cy: cy, x: cx, y: cy, r: r, R: R, ang: ang, spin: 0.005,
+          life: 1, decay: random(0.0035, 0.005), hue: random([200, 220, 260, 280, 45]),
+          sat: random(10, 50), size: random(0.8, 2) });
+  }
+  playChord([523.25, 659.25, 783.99, 987.77], 0.12);
+}
+
+function playChord(freqs, gap = 0.06) {
+  freqs.forEach((f, k) => setTimeout(() => playChime(f), k * gap * 1000));
+}
+function playGlide(f0, f1, dur) {             // '슈웅' 하고 내려가는 소리
+  if (!audioCtx) return;
+  let t = audioCtx.currentTime;
+  let osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(f0, t);
+  osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(VOLUME * 0.7, t + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(t); osc.stop(t + dur);
+}
+
 // 손목 하나 처리
 //  가만히 있을 때 AI 인식이 미세하게 흔들려도 터지지 않도록:
 //  1) 위치를 부드럽게 다듬고(떨림 제거)
@@ -1278,12 +1465,14 @@ const MOVE_WINDOW = 150;   // 속도를 재는 시간 폭 (ms)
 const STILL_SMOOTH = 0.45; // 위치 다듬기 정도 (작을수록 떨림을 더 많이 걸러냄)
 let trails = {};           // 손목별 최근 위치 기록
 let moveStreak = {};       // 손목별 '움직임' 연속 횟수
+let hist = {};             // 손목별 1.2초 움직임 기록 (원 그리기·쓸어내리기 판정)
 
 function handle(point, key, hue) {
   if (!point || point.confidence < MIN_CONF) {
     delete prevPts[key];
     delete trails[key];
     moveStreak[key] = 0;
+    delete hist[key];
     return;
   }
 
@@ -1311,8 +1500,56 @@ function handle(point, key, hue) {
   // 손목 불티: 움직일 때는 활발하게, 가만히 있으면 아주 가끔만
   if (moving || frameCount % 4 === 0) sparkler(x, y);
 
-  // 3) 움직임이 2번 연속 확인되면 펑!
-  if (moveStreak[key] >= 2 && now - (lastPop[key] || 0) > COOLDOWN) {
+  // ----- 특별한 동작 판정 -----
+  let person = parseInt(key);
+  let g = gest[person];
+  let blocked = g && now < g.block;
+  let h = hist[key] || (hist[key] = { pts: [], turn: 0, lastDir: null, swipeAt: -1e9, galaxyAt: -1e9 });
+  h.pts.push({ x: px, y: py, t: now });
+  while (h.pts.length && now - h.pts[0].t > 1200) h.pts.shift();
+
+  // 원 그리기: 움직이는 방향이 한쪽으로 꾸준히 꺾이면 각도를 쌓음 (왔다 갔다 하면 초기화)
+  let n = h.pts.length;
+  if (n >= 2) {
+    let a = h.pts[n - 2], b = h.pts[n - 1];
+    if (dist(a.x, a.y, b.x, b.y) > 1.2) {
+      let dir = atan2(b.y - a.y, b.x - a.x);
+      if (h.lastDir !== null) {
+        let dt = dir - h.lastDir;
+        while (dt > PI) dt -= TWO_PI;
+        while (dt < -PI) dt += TWO_PI;
+        if (abs(dt) > 1.2 || (h.turn !== 0 && Math.sign(dt) !== Math.sign(h.turn) && abs(dt) > 0.2)) h.turn = 0;
+        else h.turn += dt;
+      }
+      h.lastDir = dir;
+    }
+  }
+  let circling = abs(h.turn) > 2.0;                    // 115도 넘게 돌고 있으면 '원 그리는 중'
+  if (circling && frameCount % 2 === 0) add({ kind: "dust", x: x, y: y, vx: random(-0.4, 0.4), vy: random(-0.4, 0.4),
+                                              drag: 0.97, grav: 0, life: 1, decay: 0.02, hue: 230 });
+  if (abs(h.turn) > 5.8 && now - h.galaxyAt > 1500) {   // 한 바퀴(약 330도) 다 돌면 은하수
+    h.galaxyAt = now;
+    h.turn = 0;
+    let xs = h.pts.map(q => q.x), ys = h.pts.map(q => q.y);
+    let cx = (min(xs) + max(xs)) / 2, cy = (min(ys) + max(ys)) / 2;
+    let [sx, sy] = toScreen({ x: cx, y: cy });
+    galaxy(sx, sy, (max(xs) - min(xs) + max(ys) - min(ys)) / 2 * s);
+    return;
+  }
+
+  // 아래로 쓸어내리기: 최근 0.35초 동안 주로 아래로 크게 움직였으면 별똥별
+  let back = h.pts.find(q => now - q.t <= 350) || h.pts[0];
+  let ddx = px - back.x, ddy = py - back.y;
+  let downward = ddy > 0 && ddy > abs(ddx) * 1.8;
+  if (downward && abs(h.turn) < 1.0 && ddy > camH * 0.25 && now - h.swipeAt > 700) {   // 곧게 내려야 함 (원 그리기와 구분)
+    h.swipeAt = now;
+    meteorShower(x, y);
+    return;
+  }
+
+  // 3) 움직임이 2번 연속 확인되면 펑! (특별한 동작 중이거나, 아래로 내리는 중이면 쉼)
+  if (!blocked && !circling && !downward &&
+      moveStreak[key] >= 2 && now - (lastPop[key] || 0) > COOLDOWN) {
     lastPop[key] = now;
     burst(x, y, hue);
 
