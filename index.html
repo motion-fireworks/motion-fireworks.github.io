@@ -219,10 +219,13 @@ let bgImg;                // 여의도 실사 배경 사진
 // ===== 3D 배경 (입체 시차) =====
 // 사진을 하늘 / 먼 도시 / 63빌딩 주변 / 앞쪽 공원·강 네 겹으로 나눠,
 // 보는 사람의 머리 위치에 따라 가까운 것은 많이, 먼 것은 조금 움직여 입체로 보이게 함
-const PARALLAX = 0.022;   // 움직이는 정도 (화면 폭 대비). 키울수록 입체감이 강해짐
+const PARALLAX = 0.045;   // 움직이는 정도 (화면 폭 대비). 키울수록 입체감이 강해짐
 const DEPTHS = { sky: 0.12, far: 0.32, near: 0.62, fg: 1.0 };   // 레이어별 움직임 배율
-const OVER = 1.07;        // 레이어를 화면보다 살짝 크게 깔아 가장자리가 안 보이게
+const OVER = 1.03;        // 사진을 레이어보다 살짝 크게
+let PADX = 0, PADY = 0;   // 레이어를 화면보다 넓게 만들어, 많이 움직여도 가장자리가 안 보이게
 let LAYER_IMG = {}, LAYER = {}, shade;
+let fxF;                  // 앞쪽 불꽃 레이어 (손에서 나는 불티·하트): 건물 앞에 그림
+let motes = [];           // 화면 가장 앞에 떠다니는 빛망울 (가장 크게 움직여 깊이감을 줌)
 let view = { x: 0, y: 0, z: 0 };   // 지금 보는 위치 (부드럽게 따라감)
 let WATER = [], WATER_Y;  // 사진 속 한강 수면 영역과 수면선              // 달 사진 (moon.png)
 
@@ -297,9 +300,11 @@ function draw() {
   updateCamSize();
 
   // ---- 1) 불꽃 레이어 ----
-  fx.blendMode(BLEND);
-  fx.background(0, 0, 0, 0.18);   // 잔상(꼬리)
-  fx.blendMode(ADD);
+  for (let G of [fx, fxF]) {
+    G.blendMode(BLEND);
+    G.background(0, 0, 0, 0.18);   // 잔상(꼬리)
+    G.blendMode(ADD);
+  }
 
   for (let i = 0; i < poses.length; i++) {
     let pose = poses[i];
@@ -315,10 +320,11 @@ function draw() {
   blendMode(BLEND);
   background(0);
   updateView();
-  for (let k of ["sky", "far", "near", "fg"]) drawLayer(k);
-  image(shade, 0, 0);             // 해 질 녘 사진을 밤 분위기로 어둡게
-
-  // 불꽃이 터지면 하늘과 건물이 그 색으로 잠깐 밝아짐
+  // 먼 곳부터 차례로: 하늘 → 먼 도시 → (하늘의 불꽃) → 63빌딩 주변 → 앞쪽 공원·강
+  // 불꽃이 건물 '뒤'에서 터져서 건물에 가려지는 게 가장 강한 입체 단서
+  drawLayer("sky");
+  drawLayer("far");
+  // 불꽃이 터지면 하늘이 그 색으로 잠깐 밝아짐
   if (flash > 0.01) {
     blendMode(ADD);
     noStroke();
@@ -326,6 +332,11 @@ function draw() {
     rect(0, 0, width, GROUND);
     flash *= 0.86;
   }
+  blendMode(ADD);
+  image(fx, 0, 0);
+  blendMode(BLEND);
+  drawLayer("near");
+  drawLayer("fg");
 
   drawWater();   // 사진 속 한강 수면에 불꽃이 흔들리며 비침 (앞쪽 레이어와 함께 움직임)
 
@@ -340,8 +351,9 @@ function draw() {
     noTint();
   }
 
+  drawMotes();
   blendMode(ADD);
-  image(fx, 0, 0);
+  image(fxF, 0, 0);
   blendMode(BLEND);
 }
 
@@ -351,6 +363,7 @@ function draw() {
 function updateParticles() {
   for (let i = particles.length - 1; i >= 0; i--) {
     let p = particles[i];
+    let G = p.front ? fxF : fx;          // 앞(건물 앞) / 뒤(하늘, 건물 뒤)
     if (p.kind === "galaxy") {           // 은하수: 중심을 따라 빙글빙글 도는 별
       p.life -= p.decay;
       if (p.life <= 0) { particles.splice(i, 1); continue; }
@@ -358,11 +371,11 @@ function updateParticles() {
       p.x = p.cx + cos(p.ang) * p.r;
       p.y = p.cy + sin(p.ang) * p.r * 0.55;       // 살짝 기울어진 원반
       let a = min(1, p.life * 2) * (p.life > 0.85 ? (1 - p.life) / 0.15 : 1);
-      fx.noStroke();
-      fx.fill(p.hue, p.sat, 100, 0.05 * a);
-      fx.circle(p.x, p.y, p.size * 4 * s);
-      fx.fill(p.hue, p.sat * 0.5, 100, 0.55 * a);
-      fx.circle(p.x, p.y, p.size * s);
+      G.noStroke();
+      G.fill(p.hue, p.sat, 100, 0.05 * a);
+      G.circle(p.x, p.y, p.size * 4 * s);
+      G.fill(p.hue, p.sat * 0.5, 100, 0.55 * a);
+      G.circle(p.x, p.y, p.size * s);
       continue;
     }
     p.px = p.x;
@@ -381,80 +394,80 @@ function updateParticles() {
     }
 
     if (p.kind === "flash") {
-      fx.noStroke();
-      fx.fill(p.hue, 30, 100, p.life * 0.35);
-      fx.circle(p.x, p.y, 50 * s * p.life);
-      fx.fill(0, 0, 100, p.life * 0.8);
-      fx.circle(p.x, p.y, 10 * s * p.life);
+      G.noStroke();
+      G.fill(p.hue, 30, 100, p.life * 0.35);
+      G.circle(p.x, p.y, 50 * s * p.life);
+      G.fill(0, 0, 100, p.life * 0.8);
+      G.circle(p.x, p.y, 10 * s * p.life);
       continue;
     }
 
     if (p.kind === "spark") {             // 손목의 스파클러 불티
-      fx.stroke(45, 25, 100, p.life);
-      fx.strokeWeight(1.2 * s);
-      fx.line(p.px, p.py, p.x, p.y);
+      G.stroke(45, 25, 100, p.life);
+      G.strokeWeight(1.2 * s);
+      G.line(p.px, p.py, p.x, p.y);
       continue;
     }
 
     if (p.kind === "ash") {               // 버들 불꽃이 남기는 금빛 꼬리
-      fx.noStroke();
-      fx.fill(38, 75, 85, p.life * 0.8);
-      fx.circle(p.x, p.y, 1.6 * s);
+      G.noStroke();
+      G.fill(38, 75, 85, p.life * 0.8);
+      G.circle(p.x, p.y, 1.6 * s);
       continue;
     }
 
     if (p.kind === "core") {              // 은하 중심의 뿌연 빛
       let a = min(1, p.life * 2) * (p.life > 0.9 ? (1 - p.life) / 0.1 : 1);
-      fx.noStroke();
+      G.noStroke();
       // (불꽃 레이어는 잔상이 쌓이므로 아주 옅게 그려도 충분히 밝아짐)
       for (let k = 3; k >= 1; k--) {
-        fx.fill(255, 35, 100, 0.006 * a);
-        fx.ellipse(p.x, p.y, p.R * 0.55 * k, p.R * 0.3 * k);
+        G.fill(255, 35, 100, 0.006 * a);
+        G.ellipse(p.x, p.y, p.R * 0.55 * k, p.R * 0.3 * k);
       }
-      fx.fill(45, 15, 100, 0.05 * a);
-      fx.ellipse(p.x, p.y, p.R * 0.22, p.R * 0.12);
+      G.fill(45, 15, 100, 0.05 * a);
+      G.ellipse(p.x, p.y, p.R * 0.22, p.R * 0.12);
       continue;
     }
 
     if (p.kind === "meteor") {            // 별똥별: 밝은 머리 + 길게 늘어지는 꼬리
       let len = 22 * s, sp = Math.hypot(p.vx, p.vy) || 1;
       let tx = p.x - p.vx / sp * len * p.tail, ty = p.y - p.vy / sp * len * p.tail;
-      fx.strokeWeight(2.2 * s);
-      fx.stroke(210, 25, 100, p.life);
-      fx.line(tx, ty, p.x, p.y);
-      fx.noStroke();
-      fx.fill(200, 10, 100, p.life);
-      fx.circle(p.x, p.y, 4 * s);
-      fx.fill(210, 40, 100, 0.2 * p.life);
-      fx.circle(p.x, p.y, 14 * s);
+      G.strokeWeight(2.2 * s);
+      G.stroke(210, 25, 100, p.life);
+      G.line(tx, ty, p.x, p.y);
+      G.noStroke();
+      G.fill(200, 10, 100, p.life);
+      G.circle(p.x, p.y, 4 * s);
+      G.fill(210, 40, 100, 0.2 * p.life);
+      G.circle(p.x, p.y, 14 * s);
       if (frameCount % 2 === 0) add({ kind: "dust", x: p.x, y: p.y, vx: random(-0.3, 0.3), vy: random(-0.2, 0.4),
                                       drag: 0.96, grav: 0.01, life: 1, decay: 0.04, hue: 210 });
       continue;
     }
 
     if (p.kind === "dust") {              // 반짝이는 별가루
-      fx.noStroke();
-      fx.fill(p.hue, 20, 100, p.life * 0.9);
-      fx.circle(p.x, p.y, random(1, 2.6) * s);
+      G.noStroke();
+      G.fill(p.hue, 20, 100, p.life * 0.9);
+      G.circle(p.x, p.y, random(1, 2.6) * s);
       continue;
     }
 
     if (p.kind === "crack") {             // 타닥 잔불꽃
-      fx.noStroke();
-      fx.fill(50, 10, 100, p.life);
-      fx.circle(p.x, p.y, random(1, 3.5) * s);
+      G.noStroke();
+      G.fill(50, 10, 100, p.life);
+      G.circle(p.x, p.y, random(1, 3.5) * s);
       continue;
     }
 
     // star: 터진 불꽃 알갱이
     if (p.life < 0.3 && random() < 0.4) continue;     // 꺼지기 직전 깜빡임
     let sat = map(p.life, 1, 0.75, 0, p.sat, true);    // 처음엔 하얗게 뜨겁다가 색이 드러남
-    fx.stroke(p.hue, sat, 100, p.life);
-    fx.strokeWeight(p.size * s);
-    fx.line(p.px, p.py, p.x, p.y);
-    fx.noStroke();
-    fx.fill(p.hue, sat, 100, 0.12 * p.life);           // 은은한 빛 번짐
-    fx.circle(p.x, p.y, p.size * 5 * s);
+    G.stroke(p.hue, sat, 100, p.life);
+    G.strokeWeight(p.size * s);
+    G.line(p.px, p.py, p.x, p.y);
+    G.noStroke();
+    G.fill(p.hue, sat, 100, 0.12 * p.life);           // 은은한 빛 번짐
+    G.circle(p.x, p.y, p.size * 5 * s);
 
     if (p.willow && frameCount % 2 === 0 && particles.length < MAX_PARTICLES) {
       particles.push({
@@ -479,7 +492,7 @@ function sparkler(x, y) {
   for (let k = 0; k < SPARKLER_COUNT; k++) {
     let a = random(TWO_PI), sp = random(1, 4);
     add({
-      kind: "spark", x: x, y: y,
+      kind: "spark", front: true, x: x, y: y,
       vx: cos(a) * sp, vy: sin(a) * sp,
       drag: 0.9, grav: 0.1,
       life: 1, decay: random(0.05, 0.09)
@@ -567,6 +580,7 @@ function crackle(x, y) {
 // =====================================================
 function makeLayers() {
   if (fx) fx.remove();
+  if (fxF) fxF.remove();
   for (let k in LAYER) LAYER[k].remove();
   if (shade) shade.remove();
 
@@ -574,35 +588,57 @@ function makeLayers() {
   fx.pixelDensity(1);
   fx.colorMode(HSB);
   fx.strokeCap(ROUND);
+  fxF = createGraphics(width, height);
+  fxF.pixelDensity(1);
+  fxF.colorMode(HSB);
+  fxF.strokeCap(ROUND);
 
   // 사진을 화면보다 OVER배 크게, 꽉 차게 (비율 유지)
+  PADX = ceil(width * 0.08);
+  PADY = ceil(height * 0.07);
+  let GW = width + PADX * 2, GH = height + PADY * 2;
   let ref = LAYER_IMG.sky;
-  let sc = max(width / ref.width, height / ref.height) * OVER;
+  let sc = max(GW / ref.width, GH / ref.height) * OVER;
   let iw = ref.width * sc, ih = ref.height * sc;
-  let ix = (width - iw) / 2, iy = (height - ih) / 2;
-  let PX = (a) => ix + a * iw, PY = (b) => iy + b * ih;   // 사진 비율 좌표 → 화면 좌표
+  let ix = (GW - iw) / 2, iy = (GH - ih) / 2;
+  let PX = (a) => ix + a * iw - PADX, PY = (b) => iy + b * ih - PADY;   // 사진 비율 좌표 → 화면 좌표
   let lpd = min(PD, 1.5);
   for (let k of ["sky", "far", "near", "fg"]) {
-    let g = createGraphics(width, height);
+    let g = createGraphics(GW, GH);
     g.pixelDensity(lpd);
     g.image(LAYER_IMG[k], ix, iy, iw, ih);
     LAYER[k] = g;
   }
   sky = LAYER.sky;                  // 달은 하늘 레이어에 그림
   sky.colorMode(HSB);
-  drawMoon(PX(0.84), max(PY(0.14), height * 0.12), max(14, height * 0.035));
+  drawMoon(PX(0.84) + PADX, max(PY(0.14), height * 0.12) + PADY, max(14, height * 0.035));
 
-  // 밤 분위기 그림자 (화면에 고정)
-  shade = createGraphics(width, height);
+  // 밤 분위기 그림자 (화면 높이 기준)
+  shade = createGraphics(GW, GH);
   shade.pixelDensity(1);
   let ctx = shade.drawingContext;
-  let gr = ctx.createLinearGradient(0, 0, 0, height);
+  let gr = ctx.createLinearGradient(0, PADY, 0, PADY + height);
   gr.addColorStop(0, "rgba(4,8,28,0.62)");
   gr.addColorStop(0.55, "rgba(10,12,35,0.40)");
   gr.addColorStop(0.75, "rgba(10,12,30,0.20)");
   gr.addColorStop(1, "rgba(5,8,20,0.25)");
   ctx.fillStyle = gr;
-  ctx.fillRect(0, 0, width, height);
+  ctx.fillRect(0, 0, GW, GH);
+  // 밤 그림자를 각 레이어에 미리 입힘 (레이어에 그림이 있는 곳에만)
+  for (let k in LAYER) {
+    let c2 = LAYER[k].drawingContext;
+    c2.save();
+    c2.globalCompositeOperation = "source-atop";
+    c2.setTransform(1, 0, 0, 1, 0, 0);
+    c2.drawImage(shade.elt, 0, 0, shade.width, shade.height, 0, 0, c2.canvas.width, c2.canvas.height);
+    c2.restore();
+  }
+  // 앞쪽 빛망울
+  motes = [];
+  for (let k = 0; k < 26; k++) {
+    motes.push({ x: random(width), y: random(height * 0.15, height), z: random(1.3, 2.2),
+                 r: random(4, 16), hue: random([35, 40, 45, 200]), ph: random(TWO_PI), sp: random(0.2, 0.6) });
+  }
 
   GROUND = PY(0.70);                // 사진 속 지평선(건물 아래쪽)
   WATER_Y = PY(0.79);               // 수면선
@@ -615,16 +651,16 @@ function updateView() {
   let tx, ty, tz = 0;
   let p = poses.find(q => q.nose && q.nose.confidence > 0.3);
   if (p) {
-    tx = ((camW - p.nose.x) / camW) * 2 - 1;      // 거울처럼 좌우 반전
-    ty = (p.nose.y / camH) * 2 - 1;
+    tx = (((camW - p.nose.x) / camW) * 2 - 1) * 1.8;   // 거울처럼 좌우 반전, 작은 움직임도 크게
+    ty = ((p.nose.y / camH) * 2 - 1) * 1.5;
     let ls = p.left_shoulder, rs = p.right_shoulder;
     if (ls && rs && ls.confidence > 0.3 && rs.confidence > 0.3) {
       tz = constrain(dist(ls.x, ls.y, rs.x, rs.y) / camW - 0.25, -0.15, 0.25);   // 가까이 오면 +
     }
   } else {
     let t = millis() / 1000;
-    tx = 0.45 * sin(t * 0.13);
-    ty = 0.15 * sin(t * 0.09);
+    tx = 0.7 * sin(t * 0.16);
+    ty = 0.3 * sin(t * 0.11);
   }
   view.x = lerp(view.x, constrain(tx, -1, 1), 0.06);
   view.y = lerp(view.y, constrain(ty, -1, 1), 0.06);
@@ -632,14 +668,48 @@ function updateView() {
 }
 
 // 레이어 하나를 깊이에 맞게 옮겨(+살짝 확대해) 그림
-function layerShift(k) {
-  let f = DEPTHS[k], m = width * PARALLAX;
-  return { dx: -view.x * m * f, dy: -view.y * m * 0.45 * f, s: 1 + max(0, view.z) * 0.08 * f };   // 다가오면 가까운 것부터 커짐
+function layerShift(k, f) {
+  f = f === undefined ? DEPTHS[k] : f;
+  let m = width * PARALLAX;
+  return { dx: -view.x * m * f, dy: -view.y * m * 0.45 * f, s: 1 + max(0, view.z) * 0.08 * f };
 }
 function drawLayer(k) {
-  let t = layerShift(k);
-  let w = width * t.s, h = height * t.s;
-  image(LAYER[k], (width - w) / 2 + t.dx, (height - h) / 2 + t.dy, w, h);
+  let g = LAYER[k];
+  if (k !== "fg") {
+    let t = layerShift(k);
+    let w = g.width * t.s, h = g.height * t.s;
+    image(g, width / 2 - w / 2 + t.dx, height / 2 - h / 2 + t.dy, w, h);
+    return;
+  }
+  // 앞쪽 땅·강은 기울어진 바닥: 멀리(지평선 쪽)는 조금, 발밑(화면 아래)은 많이 움직임
+  let top = GROUND - height * 0.04, bottom = height + PADY, n = 40;
+  let sh = (bottom - top) / n;
+  for (let i = 0; i < n; i++) {
+    let y = top + i * sh;                              // 화면 좌표
+    let f = lerp(DEPTHS.near, 1.5, pow(min(1, i / (n * 0.8)), 1.3));
+    let t = layerShift(k, f);
+    let w = g.width * t.s;
+    image(g, width / 2 - w / 2 + t.dx, height / 2 + (y - height / 2) * t.s + t.dy, w, sh * t.s + 1,
+          0, y + PADY, g.width, sh);                   // 레이어 좌표 = 화면 좌표 + 여백
+  }
+}
+
+// 화면 가장 앞에 떠다니는 따뜻한 빛망울 (초점이 안 맞은 가로등 불빛처럼 흐릿하게)
+function drawMotes() {
+  let t = millis() / 1000;
+  blendMode(ADD);
+  noStroke();
+  for (let m of motes) {
+    let sft = layerShift("fg", m.z);
+    let x = (m.x + sin(t * m.sp + m.ph) * 20 + sft.dx + width * 2) % width;
+    let y = m.y + cos(t * m.sp * 0.7 + m.ph) * 12 + sft.dy;
+    let a = 0.05 + 0.03 * sin(t * 1.3 + m.ph);
+    for (let k = 3; k >= 1; k--) {
+      fill(m.hue, 50, 100, a * (1.2 - k * 0.3));
+      circle(x, y, m.r * k * 0.8);
+    }
+  }
+  blendMode(BLEND);
 }
 
 // 도시 뒤 산 능선 두 겹 (먼 산은 노을빛 안개에 흐리게)
@@ -1295,7 +1365,7 @@ function treeLine() {
 // =====================================================
 function drawWater() {
   if (WATER.length === 0) return;
-  let t0 = layerShift("fg");
+  let t0 = layerShift("fg", 1.2);   // 물은 바닥 중간쯤 깊이
   let mx = (x) => width / 2 + (x - width / 2) * t0.s + t0.dx;
   let my = (y) => height / 2 + (y - height / 2) * t0.s + t0.dy;
   let wy = my(WATER_Y);
@@ -1315,6 +1385,7 @@ function drawWater() {
     if (srcY < 0) break;
     tint(0, 0, 100, 0.55 * (1 - depth * 0.5));
     image(fx, off * 1.5, wy + k, width, sh, 0, srcY, width, sh);
+    image(fxF, off * 1.5, wy + k, width, sh, 0, srcY, width, sh);
   }
   noTint();
   blendMode(BLEND);
@@ -1382,13 +1453,13 @@ function personGestures(pose, i) {
 // 하트 불꽃
 function heartBurst(x, y) {
   flash = 1; flashHue = 340;
-  add({ kind: "flash", x: x, y: y, vx: 0, vy: 0, drag: 1, grav: 0, life: 1, decay: 0.15, hue: 340 });
+  add({ kind: "flash", front: true, x: x, y: y, vx: 0, vy: 0, drag: 1, grav: 0, life: 1, decay: 0.15, hue: 340 });
   for (let k = 0; k < 110; k++) {
     let t = TWO_PI * k / 110;
     let hx = 16 * pow(sin(t), 3);
     let hy = -(13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t));
     let sp = 0.3 * random(0.95, 1.05);
-    add({ kind: "star", x: x, y: y, vx: hx * sp, vy: hy * sp, drag: 0.93, grav: 0.006,
+    add({ kind: "star", front: true, x: x, y: y, vx: hx * sp, vy: hy * sp, drag: 0.93, grav: 0.006,
           life: 1, decay: random(0.008, 0.011), hue: random([340, 350, 330]), sat: 70, size: 2.2 });
   }
 }
@@ -1526,7 +1597,7 @@ function handle(point, key, hue) {
   }
   let circling = abs(h.turn) > 2.0;                    // 115도 넘게 돌고 있으면 '원 그리는 중'
   if (circling && frameCount % 2 === 0) add({ kind: "dust", x: x, y: y, vx: random(-0.4, 0.4), vy: random(-0.4, 0.4),
-                                              drag: 0.97, grav: 0, life: 1, decay: 0.02, hue: 230 });
+                                              drag: 0.97, grav: 0, life: 1, decay: 0.02, hue: 230, front: true });
   if (abs(h.turn) > 5.8 && now - h.galaxyAt > 1500) {   // 한 바퀴(약 330도) 다 돌면 은하수
     h.galaxyAt = now;
     h.turn = 0;
